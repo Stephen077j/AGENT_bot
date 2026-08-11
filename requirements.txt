@@ -1,0 +1,20 @@
+# --- Cœur RAG -------------------------------------------------------------
+langchain-core>=0.3.29
+langchain-text-splitters>=0.3.4
+langchain-chroma>=0.2.0
+chromadb>=0.5.20
+
+# --- Providers (les deux sont installés ; on en choisit un dans .env) -----
+langchain-ollama>=0.2.2        # LLM + embeddings locaux via Ollama
+langchain-anthropic>=0.3.0     # LLM Claude (nécessite ANTHROPIC_API_KEY)
+fastembed>=0.5.0               # embeddings locaux ONNX, sans serveur (défaut)
+
+# --- Lecture de documents -------------------------------------------------
+pypdf>=5.1.0
+
+# --- Interface & configuration -------------------------------------------
+streamlit>=1.40
+python-dotenv>=1.0
+
+# --- Tests ----------------------------------------------------------------
+pytest>=8.3

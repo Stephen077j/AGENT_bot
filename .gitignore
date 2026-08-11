@@ -1,0 +1,26 @@
+# Secrets
+.env
+
+# Index vectoriel et cache des modèles d'embeddings
+.chroma/
+local_cache/
+.fastembed_cache/
+
+# Documents de l'utilisateur (on garde le dossier et l'exemple, pas le reste)
+data/*
+!data/.gitkeep
+!data/exemple.md
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+*.egg-info/
+
+# OS / éditeurs
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
