@@ -224,19 +224,27 @@ def shared_embeddings():
 
 
 @st.cache_resource(show_spinner=False)
-def shared_llm():
-    """Le modèle de rédaction, ou None s'il n'est pas disponible.
+def llm_state() -> dict:
+    """Le modèle de rédaction et, s'il n'a pas pu démarrer, la raison.
 
     Un modèle local est chargé ici, une fois par démarrage du serveur, pour
-    que le premier visiteur n'attende pas le chargement.
+    que le premier visiteur n'attende pas le chargement. L'erreur est gardée
+    pour être affichée dans « Comment ça marche » : sur un hébergeur dont on
+    ne voit pas les journaux, c'est le seul moyen de savoir pourquoi la démo
+    répond par citation.
     """
     try:
         llm = get_llm()
         if hasattr(llm, "load"):
             llm.load()
-        return llm
-    except Exception:
-        return None
+        return {"llm": llm, "error": None}
+    except Exception as exc:
+        return {"llm": None, "error": f"{type(exc).__name__}: {exc}"[:400]}
+
+
+def shared_llm():
+    """Le modèle de rédaction, ou None s'il n'est pas disponible."""
+    return llm_state()["llm"]
 
 
 @st.cache_resource(show_spinner=False)
@@ -488,6 +496,8 @@ def render_sidebar(t: dict) -> None:
             )
             if shared_llm() is None:
                 st.caption(t["no_token"])
+                if llm_state()["error"]:
+                    st.code(llm_state()["error"], language=None)
             elif LLM_PROVIDER == "llamacpp":
                 st.caption(t["local_model"].format(model=LOCAL_MODEL_FILE.rsplit(".", 1)[0]))
             else:
