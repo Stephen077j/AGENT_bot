@@ -16,6 +16,7 @@ from rag.config import (
     CHUNK_OVERLAP,
     CHUNK_SIZE,
     DATA_DIR,
+    DEMO_MODE,
     EMBEDDING_PROVIDER,
     LLM_PROVIDER,
     RELEVANCE_THRESHOLD,
@@ -25,6 +26,14 @@ from rag.pipeline import Answer, PipelineError, RagPipeline
 from rag.vectorstore import count_documents, get_vectorstore, reset_collection
 
 st.set_page_config(page_title="Chatbot RAG", page_icon="📚", layout="wide")
+
+# Démo publique hébergée : interface dédiée, index du visiteur
+# isolé par session. Le reste de ce fichier est l'application locale.
+if DEMO_MODE:
+    import demo_app
+
+    demo_app.render()
+    st.stop()
 
 
 # --------------------------------------------------------------------------

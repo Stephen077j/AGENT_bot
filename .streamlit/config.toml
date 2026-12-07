@@ -1,0 +1,16 @@
+# Thème de la démo : noir chaud et or, comme le portfolio de l'auteur.
+[theme]
+base = "dark"
+primaryColor = "#d4af6a"
+backgroundColor = "#0b0a08"
+secondaryBackgroundColor = "#16130e"
+textColor = "#f1ebe0"
+
+[client]
+toolbarMode = "minimal"
+
+[server]
+maxUploadSize = 5
+
+[browser]
+gatherUsageStats = false

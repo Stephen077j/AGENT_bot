@@ -11,13 +11,56 @@ changeant une ligne du `.env`.
 
 ---
 
-## Démo
+> **In English.** A RAG chatbot that answers only from the documents you give
+> it, quotes the exact passages it relies on, and says so when the answer is
+> not there. The hosted demo is preloaded with the author's CV and projects:
+> ask it a question, or upload your own PDF. LangChain, ChromaDB, FastEmbed
+> (ONNX), hybrid search (BM25 + embeddings), a local LLM on CPU (llama.cpp),
+> Streamlit, Docker, 67 automated tests.
 
-<!-- ▶︎ PLACEZ VOTRE CAPTURE ICI : enregistrez un GIF ou un PNG dans docs/
-     puis décommentez la ligne ci-dessous (le dossier docs/ existe déjà). -->
-<!-- ![Démo du chatbot RAG](docs/demo.gif) -->
+## Démo en ligne
 
-_Capture à ajouter : `docs/demo.gif`._
+La démo hébergée (Streamlit Community Cloud) est préchargée avec le CV et les
+projets de l'auteur, en français et en anglais. Posez-lui une question
+(« _Quelle est son expérience en RAG ?_ »), puis une question dont la réponse
+n'est pas dans les documents (« _Quel est son salaire ?_ ») pour voir le refus.
+
+Ce que la démo ajoute à l'application locale :
+
+- **Vos documents restent à vous.** Sur une démo publique, un index partagé
+  montrerait le PDF d'un visiteur à tous les autres. Chaque session a donc son
+  propre index, supprimé au bout de deux heures
+  ([`rag/sessions.py`](rag/sessions.py)).
+- **Aucune API payante.** Les réponses sont rédigées par un petit modèle
+  (Qwen 2.5, 1,5 milliard de paramètres, quantifié en 4 bits) exécuté sur le
+  processeur du serveur par llama.cpp ([`rag/local_chat.py`](rag/local_chat.py)).
+  L'API d'inférence de Hugging Face n'offre plus de crédits aux comptes
+  gratuits ; le connecteur reste disponible pour qui en a
+  ([`rag/hf_chat.py`](rag/hf_chat.py), `LLM_PROVIDER=huggingface`).
+- **La démo ne tombe pas en panne.** Si le modèle de rédaction ne répond pas,
+  elle cite les phrases exactes les plus proches de la question au lieu
+  d'afficher une erreur ([`rag/extractive.py`](rag/extractive.py)).
+- **Deux langues.** Interface et corpus de démonstration en français et en
+  anglais.
+
+### Recherche hybride
+
+Les embeddings retrouvent une idée reformulée, mais passent à côté d'un terme
+exact : sur le corpus de démonstration, « _A-t-il utilisé Kubernetes ?_ » ne
+remontait pas le bon passage. Le pipeline fusionne donc deux classements, par
+rangs réciproques (RRF) : la similarité vectorielle et BM25
+([`rag/lexical.py`](rag/lexical.py), sans dépendance). Un passage qui contient
+le terme exact de la question est conservé même si sa similarité est faible.
+`HYBRID_SEARCH=0` revient à la recherche vectorielle seule.
+
+Mesure sur 23 questions écrites pour ce corpus (18 avec réponse, 5 pièges),
+en français et en anglais, sans modèle de rédaction : le bon passage est dans
+les 4 premiers pour les 18, et les 5 pièges sont refusés. Ce n'est pas un
+banc d'essai indépendant : ce sont mes questions, sur mes documents.
+
+Pour lancer la démo chez vous : `DEMO_MODE=1 streamlit run app.py`. Ajoutez
+`LLM_PROVIDER=llamacpp` (et `pip install llama-cpp-python`) pour la rédaction
+par le modèle local ; sans modèle, la démo répond en mode extractif.
 
 ---
 
@@ -131,16 +174,25 @@ l'identifiant change et le chunk est remplacé.
 ```
 ├── ingest.py          # CLI d'indexation (data/ → chunks → embeddings → Chroma)
 ├── app.py             # UI Streamlit — zéro logique RAG, appelle rag/
+├── demo_app.py        # UI de la démo publique (DEMO_MODE=1), FR / EN
+├── demo_data/         # corpus de démonstration préchargé (fr/, en/)
+├── cloud/             # point d'entrée et dépendances de la démo hébergée
+├── Dockerfile         # la même démo en conteneur (port 7860)
 ├── rag/
 │   ├── config.py      # toutes les constantes réglables
+│   ├── lexical.py     # BM25, la moitié « mots-clés » de la recherche hybride
 │   ├── loaders.py     # lecture PDF/txt/md, un try/except par fichier
 │   ├── chunking.py    # découpage + identifiants déterministes
 │   ├── embeddings.py  # FastEmbed | Ollama
 │   ├── vectorstore.py # ChromaDB persistant, métrique cosinus
-│   ├── llm.py         # Ollama | Anthropic + extraction du texte
+│   ├── llm.py         # Ollama | Anthropic | Hugging Face | llama.cpp
+│   ├── local_chat.py  # modèle GGUF local sur processeur (llama.cpp)
+│   ├── hf_chat.py     # chat model Hugging Face, repli sur plusieurs modèles
+│   ├── extractive.py  # repli sans LLM : phrases exactes, citées
+│   ├── sessions.py    # index d'un visiteur isolé, purge après 2 h
 │   ├── prompts.py     # consigne d'ancrage et de citation
 │   └── pipeline.py    # retrieval → filtrage → génération → Answer
-└── tests/             # chunking, retrieval, format de réponse
+└── tests/             # chunking, retrieval, format de réponse, repli, isolation
 ```
 
 ## Utilisation
@@ -166,10 +218,14 @@ enregistrés dans `data/` puis indexés.
   Il faudrait `pdfplumber` ou `unstructured` pour ce cas.
 - **Aucune OCR.** Un PDF scanné (image sans couche texte) est détecté et
   rejeté avec un message explicite, mais pas traité.
-- **Recherche purement vectorielle.** Pas de BM25 ni de recherche hybride, pas
-  de reranking. Conséquence directe : les requêtes portant sur des termes
-  rares et littéraux (référence produit, numéro de facture, nom propre peu
-  fréquent) sont mal servies, là où une recherche lexicale les trouverait.
+- **Pas de reranking.** La recherche est hybride (vectorielle + BM25), mais
+  aucun modèle ne réordonne ensuite les passages. L'index BM25 est reconstruit
+  en mémoire à chaque changement de la collection : adapté à quelques milliers
+  de chunks, pas à un corpus de plusieurs millions.
+- **Le modèle d'embeddings par défaut tronque à 128 tokens.** Au-delà
+  d'environ 450 caractères, la fin d'un chunk n'est plus vue par le modèle. La
+  démo indexe donc avec `CHUNK_SIZE=450` ; avec le défaut de 1000, préférez un
+  modèle à fenêtre plus longue.
 - **Le seuil de pertinence est à calibrer.** `RELEVANCE_THRESHOLD=0.25` est un
   point de départ, pas une vérité : la bonne valeur dépend du modèle
   d'embeddings et du corpus. Trop haut, le bot refuse de répondre alors que

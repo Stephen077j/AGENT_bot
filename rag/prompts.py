@@ -24,6 +24,10 @@ réponds EXACTEMENT ceci et rien d'autre : {INSUFFICIENT_CONTEXT_TOKEN}
    N'essaie pas de deviner, de compléter, ni d'expliquer pourquoi.
 4. Réponds dans la langue de la question.
 5. Sois factuel et concis. Pas de préambule du type « D'après les documents ».
+
+Exemple de forme attendue (le contenu n'a aucun rapport avec les extraits) :
+Question : Combien de jours de congé par an ?
+Réponse : Vingt-cinq jours ouvrés par an [2].
 """
 
 USER_PROMPT = """Extraits disponibles :

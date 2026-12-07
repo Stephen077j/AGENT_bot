@@ -1,8 +1,8 @@
 """Fabrique du modèle de génération.
 
 Rôle : renvoyer un chat model LangChain selon LLM_PROVIDER — `ollama`
-(local, gratuit) ou `anthropic` (clé API lue depuis l'environnement, jamais
-en dur). Contient aussi l'extraction robuste du texte d'une réponse, qui
+(local, gratuit), `anthropic` ou `huggingface` (clé lue depuis
+l'environnement, jamais en dur). Contient aussi l'extraction robuste du texte d'une réponse, qui
 peut arriver sous forme de blocs (thinking + text) et non de simple chaîne.
 """
 
@@ -57,8 +57,24 @@ def get_llm(provider: str | None = None) -> BaseChatModel:
             timeout=120,
         )
 
+    if provider == "huggingface":
+        if not (os.getenv("HF_TOKEN") or os.getenv("HUGGINGFACEHUB_API_TOKEN")):
+            raise RuntimeError(
+                "HF_TOKEN absent de l'environnement. Ajoutez-le au fichier .env "
+                "ou aux secrets de l'hébergeur, ou repassez LLM_PROVIDER=ollama."
+            )
+        from rag.hf_chat import HuggingFaceChat
+
+        return HuggingFaceChat()
+
+    if provider == "llamacpp":
+        from rag.local_chat import LocalChat
+
+        return LocalChat()
+
     raise ValueError(
-        f"LLM_PROVIDER inconnu : '{provider}'. Valeurs possibles : ollama, anthropic"
+        f"LLM_PROVIDER inconnu : '{provider}'. "
+        "Valeurs possibles : ollama, anthropic, huggingface, llamacpp"
     )
 
 

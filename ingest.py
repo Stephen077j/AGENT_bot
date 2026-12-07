@@ -37,14 +37,19 @@ def run_ingestion(
     reset: bool = False,
     chunk_size: int = CHUNK_SIZE,
     chunk_overlap: int = CHUNK_OVERLAP,
+    store=None,
 ) -> IngestionResult:
-    """Charge, découpe et indexe. Les fichiers illisibles sont rapportés."""
+    """Charge, découpe et indexe. Les fichiers illisibles sont rapportés.
+
+    `store` permet d'indexer dans une collection précise (démo : une
+    collection par visiteur). Par défaut : la collection configurée.
+    """
     files = list(paths) if paths else discover_files(DATA_DIR)
 
-    if reset:
-        reset_collection()
-
-    store = get_vectorstore()
+    if store is None:
+        if reset:
+            reset_collection()
+        store = get_vectorstore()
 
     if not files:
         return IngestionResult(total_in_index=count_documents(store))

@@ -1,0 +1,12 @@
+.git
+.env
+.venv
+venv
+.chroma
+.sessions
+.pytest_cache
+__pycache__
+local_cache
+.fastembed_cache
+data
+tests

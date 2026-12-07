@@ -154,3 +154,10 @@ def test_question_vide_ne_declenche_aucune_recherche():
 
     assert answer.grounded is False
     assert llm.appels == 0
+
+
+def test_sentinelle_reconnue_quelle_que_soit_la_casse():
+    answer = build_answer("Information_ABSENTE", [_passage(1)])
+
+    assert answer.grounded is False
+    assert answer.text == NO_CONTEXT_MESSAGE
