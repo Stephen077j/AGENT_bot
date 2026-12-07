@@ -16,7 +16,7 @@ changeant une ligne du `.env`.
 > not there. The hosted demo is preloaded with the author's CV and projects:
 > ask it a question, or upload your own PDF. LangChain, ChromaDB, FastEmbed
 > (ONNX), hybrid search (BM25 + embeddings), a local LLM on CPU (llama.cpp),
-> Streamlit, Docker, 67 automated tests.
+> Streamlit, Docker, 71 automated tests.
 
 ## Démo en ligne
 

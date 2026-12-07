@@ -34,8 +34,14 @@ from rag.embeddings import get_embeddings
 from rag.llm import get_llm
 from rag.loaders import discover_files
 from rag.pipeline import Answer, PipelineError, RagPipeline
-from rag.sessions import new_session_id, purge_expired, safe_file_name, session_dir
-from rag.vectorstore import count_documents, get_vectorstore
+from rag.sessions import (
+    collection_name,
+    new_session_id,
+    purge_expired,
+    safe_file_name,
+    session_dir,
+)
+from rag.vectorstore import count_documents, delete_collection, get_vectorstore
 
 PORTFOLIO_URL = "https://stephen077-go.vercel.app"
 CODE_URL = "https://github.com/Stephen077j/AGENT_bot"
@@ -114,7 +120,7 @@ TEXT = {
             "exécuté sur le processeur de ce serveur avec llama.cpp : aucune "
             "API externe, aucune clé. Comptez quelques dizaines de secondes par réponse."
         ),
-        "stack": "LangChain · ChromaDB · BM25 + embeddings · llama.cpp · Docker · 67 tests",
+        "stack": "LangChain · ChromaDB · BM25 + embeddings · llama.cpp · Docker · 71 tests",
         "code": "Voir le code",
         "portfolio": "Portfolio de l'auteur",
         "error": "Une erreur est survenue : {error}",
@@ -193,7 +199,7 @@ TEXT = {
             "server's CPU with llama.cpp: no external API, no key. Allow a "
             "few tens of seconds per answer."
         ),
-        "stack": "LangChain · ChromaDB · BM25 + embeddings · llama.cpp · Docker · 67 tests",
+        "stack": "LangChain · ChromaDB · BM25 + embeddings · llama.cpp · Docker · 71 tests",
         "code": "View the code",
         "portfolio": "Author's portfolio",
         "error": "Something went wrong: {error}",
@@ -203,12 +209,17 @@ TEXT = {
 }
 
 
+def purge_sessions() -> None:
+    """Efface les fichiers et la collection des sessions expirées."""
+    purge_expired(on_remove=lambda session_id: delete_collection(collection_name(session_id)))
+
+
 # --------------------------------------------------------------------------
 # Ressources partagées entre les visiteurs (lecture seule)
 # --------------------------------------------------------------------------
 @st.cache_resource(show_spinner=False)
 def shared_embeddings():
-    purge_expired()
+    purge_sessions()
     return get_embeddings()
 
 
@@ -266,10 +277,10 @@ def session_pipeline() -> RagPipeline:
     """Index privé du visiteur (créé à la demande, gardé pour la session)."""
     state = st.session_state
     if "my_pipeline" not in state:
+        # Même base que la démo, collection à part : le visiteur ne voit
+        # et n'interroge que la sienne.
         store = get_vectorstore(
-            embeddings=shared_embeddings(),
-            persist_directory=session_dir(state.sid) / "chroma",
-            collection_name="docs",
+            embeddings=shared_embeddings(), collection_name=collection_name(state.sid)
         )
         state.my_pipeline = RagPipeline(
             vectorstore=store,
@@ -296,7 +307,7 @@ def index_uploads(uploads, t: dict) -> None:
             st.error(t["upload_too_big"].format(name=uploaded.name, mb=MAX_UPLOAD_MB))
             return
 
-    purge_expired()
+    purge_sessions()
     folder = session_dir(st.session_state.sid) / "files"
     folder.mkdir(parents=True, exist_ok=True)
     paths = []

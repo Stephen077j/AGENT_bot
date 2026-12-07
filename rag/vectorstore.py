@@ -8,7 +8,7 @@ interprétables et donc seuillables), et exposer add/count/reset.
 from __future__ import annotations
 
 import logging
-import shutil
+import threading
 from pathlib import Path
 
 from langchain_chroma import Chroma
@@ -20,6 +20,33 @@ from rag.config import CHROMA_DIR, COLLECTION_NAME
 from rag.embeddings import get_embeddings
 
 logger = logging.getLogger(__name__)
+
+# Un seul client Chroma par dossier pour tout le processus, créé sous verrou
+# et gardé en vie. Chroma partage en interne un « système » par dossier et
+# le libère quand le dernier client disparaît : deux fils qui ouvrent le
+# même dossier pendant qu'un ancien client est libéré provoquent une
+# KeyError (constaté sur un hébergeur qui exécute plusieurs sessions en
+# parallèle). Un client unique et permanent supprime cette course.
+_CLIENTS: dict[str, object] = {}
+_CLIENT_LOCK = threading.Lock()
+
+
+def get_client(persist_directory: Path | str | None = None):
+    """Client Chroma persistant du dossier, unique dans le processus."""
+    directory = Path(persist_directory or CHROMA_DIR)
+    directory.mkdir(parents=True, exist_ok=True)
+    key = str(directory.resolve())
+    with _CLIENT_LOCK:
+        client = _CLIENTS.get(key)
+        if client is None:
+            import chromadb
+            from chromadb.config import Settings
+
+            client = chromadb.PersistentClient(
+                path=key, settings=Settings(anonymized_telemetry=False)
+            )
+            _CLIENTS[key] = client
+        return client
 
 
 def _cosine_relevance(distance: float) -> float:
@@ -66,12 +93,10 @@ def get_vectorstore(
     renvoyer un score dans [0, 1] comparable au seuil RELEVANCE_THRESHOLD.
     Avec la métrique L2 par défaut, ce seuil n'aurait aucun sens.
     """
-    directory = Path(persist_directory or CHROMA_DIR)
-    directory.mkdir(parents=True, exist_ok=True)
     store = Chroma(
+        client=get_client(persist_directory),
         collection_name=collection_name or COLLECTION_NAME,
         embedding_function=embeddings or get_embeddings(),
-        persist_directory=str(directory),
         collection_metadata={"hnsw:space": "cosine"},
         relevance_score_fn=_cosine_relevance,
     )
@@ -104,14 +129,29 @@ def count_documents(store: Chroma) -> int:
         return 0
 
 
-def reset_collection(store: Chroma | None = None, persist_directory: Path | str | None = None) -> None:
-    """Vide l'index. Utilisé par `ingest.py --reset` et le bouton de l'UI."""
+def delete_collection(name: str, persist_directory: Path | str | None = None) -> bool:
+    """Supprime une collection par son nom. Renvoie False si elle n'existait pas."""
+    try:
+        get_client(persist_directory).delete_collection(name)
+        return True
+    except Exception:
+        return False
+
+
+def reset_collection(
+    store: Chroma | None = None,
+    persist_directory: Path | str | None = None,
+    collection_name: str | None = None,
+) -> None:
+    """Vide l'index. Utilisé par `ingest.py --reset` et le bouton de l'UI.
+
+    On supprime la collection, pas le dossier : le client Chroma du
+    processus reste ouvert dessus.
+    """
     if store is not None:
         try:
             store.delete_collection()
             return
         except Exception as exc:  # pragma: no cover
-            logger.warning("delete_collection a échoué (%s), suppression du dossier", exc)
-    directory = Path(persist_directory or CHROMA_DIR)
-    if directory.exists():
-        shutil.rmtree(directory, ignore_errors=True)
+            logger.warning("delete_collection a échoué (%s), suppression par nom", exc)
+    delete_collection(collection_name or COLLECTION_NAME, persist_directory)
